@@ -1,0 +1,1057 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Project Zenith — The Celestial Eye</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+:root{
+  --void:#080a0f;--panel:rgba(12,14,20,0.93);--panel-solid:#0c0e14;
+  --border:rgba(40,45,65,0.75);--border-hi:rgba(90,110,160,0.5);
+  --txt:#cdd5e8;--txt2:#7a8aaa;--txt3:#3d4560;
+  --acc:#7eb8d4;--acc2:rgba(126,184,212,0.13);
+  --good:#34d399;--mid:#fbbf24;--low:#475569;--danger:#f87171;
+  --planet:#fb923c;--star:#f5d870;--iss:#7eb8d4;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  --mono:ui-monospace,"SF Mono",Consolas,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{height:100%;overflow:hidden;background:var(--void);color:var(--txt);font-family:var(--sans);}
+
+.app{display:flex;flex-direction:column;height:100vh;}
+
+/* TOP BAR */
+.topbar{display:flex;align-items:center;gap:16px;padding:10px 18px;border-bottom:1px solid var(--border);flex-shrink:0;backdrop-filter:blur(12px);background:rgba(3,6,16,0.7);z-index:10;}
+.brand{font-family:var(--mono);font-size:13px;letter-spacing:2px;font-weight:700;white-space:nowrap;}
+.brand-dot{color:var(--acc);}
+.loc-display{flex:1;font-size:12px;color:var(--txt2);font-family:var(--mono);truncate:ellipsis;overflow:hidden;white-space:nowrap;}
+.clock{font-family:var(--mono);font-size:12px;color:var(--txt2);white-space:nowrap;}
+
+/* MAIN */
+.main{flex:1;position:relative;display:flex;min-height:0;}
+
+/* SKY CANVAS */
+#sky{display:block;flex:1;cursor:crosshair;}
+
+/* LOCATION PANEL */
+.loc-panel{position:absolute;left:14px;top:14px;bottom:62px;width:270px;background:var(--panel);border:1px solid var(--border);border-radius:14px;display:flex;flex-direction:column;gap:0;overflow:hidden;transition:transform .25s ease, opacity .25s ease;z-index:20;backdrop-filter:blur(16px);}
+.loc-panel.collapsed{transform:translateX(-295px);opacity:0;pointer-events:none;}
+.panel-hdr{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--border);flex-shrink:0;}
+.panel-hdr h3{font-size:10px;letter-spacing:1.3px;text-transform:uppercase;color:var(--txt2);font-weight:600;}
+.icon-btn{background:none;border:none;color:var(--txt2);cursor:pointer;font-size:16px;line-height:1;padding:2px 6px;border-radius:6px;transition:color .15s,background .15s;}
+.icon-btn:hover{color:var(--txt);background:rgba(255,255,255,0.06);}
+.panel-body{flex:1;display:flex;flex-direction:column;gap:0;overflow:hidden;min-height:0;}
+#miniMap{width:100%;flex:1;min-height:0;cursor:crosshair;display:block;overflow:hidden;}
+.leaflet-container{background:#0a0d14!important;height:100%!important;}
+.leaflet-tile{filter:brightness(0.45) saturate(0.3) hue-rotate(200deg);}
+.leaflet-control-zoom a{background:var(--panel-solid)!important;color:var(--txt)!important;border-color:var(--border)!important;font-size:14px!important;}
+.leaflet-control-zoom a:hover{background:var(--acc2)!important;color:var(--txt)!important;}
+.leaflet-control-attribution{display:none;}
+.panel-controls{flex-shrink:0;padding:8px 10px;display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--border);}
+.map-hint{font-size:9.5px;color:var(--txt3);text-align:center;}
+.city-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px;}
+.city-btn{background:rgba(255,255,255,0.03);border:1px solid var(--border);color:var(--txt2);font-size:10.5px;padding:4px 6px;border-radius:6px;cursor:pointer;text-align:center;transition:all .15s;}
+.city-btn:hover{border-color:var(--acc);color:var(--txt);background:var(--acc2);}
+.lbl{font-size:9px;letter-spacing:1px;text-transform:uppercase;color:var(--txt3);font-weight:600;}
+.coord-row{display:flex;gap:5px;}
+.coord-row input{flex:1;background:rgba(255,255,255,0.04);border:1px solid var(--border);color:var(--txt);padding:5px 7px;border-radius:6px;font-family:var(--mono);font-size:11px;}
+.coord-row input:focus{outline:2px solid var(--acc);outline-offset:1px;border-color:transparent;}
+.btn-row{display:flex;gap:5px;}
+.btn-primary{flex:1;background:var(--acc);color:#031020;border:none;border-radius:6px;padding:6px;font-size:11px;font-weight:700;cursor:pointer;transition:opacity .15s;}
+.btn-primary:hover{opacity:.85;}
+.btn-ghost{flex:1;background:none;border:1px solid var(--border);color:var(--txt2);border-radius:6px;padding:6px;font-size:11px;cursor:pointer;transition:all .15s;}
+.btn-ghost:hover{border-color:var(--acc);color:var(--txt);}
+.loc-readout{font-family:var(--mono);font-size:10px;color:var(--txt2);}
+.divider{height:1px;background:var(--border);}
+
+/* EXPAND BUTTON (when panel collapsed) */
+.loc-expand-btn{position:absolute;left:14px;top:14px;background:var(--panel);border:1px solid var(--border);color:var(--txt2);padding:8px 14px;border-radius:10px;font-size:12px;cursor:pointer;z-index:20;transition:all .15s;display:none;backdrop-filter:blur(12px);}
+.loc-expand-btn:hover{color:var(--txt);border-color:var(--acc);}
+
+/* ZIS CARD */
+.zis-card{position:absolute;right:14px;top:14px;background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:14px;width:158px;text-align:center;z-index:20;backdrop-filter:blur(16px);transition:opacity .3s;}
+.zis-card.loading{opacity:0.4;}
+.zis-ring-wrap{position:relative;width:88px;height:88px;margin:0 auto 8px;}
+.zis-svg{position:absolute;inset:0;transform:rotate(-90deg);}
+.zis-bg-ring{fill:none;stroke:rgba(28,48,90,0.7);stroke-width:7;}
+.zis-fg-ring{fill:none;stroke:var(--good);stroke-width:7;stroke-linecap:round;transition:stroke-dashoffset .7s cubic-bezier(.4,0,.2,1), stroke .3s;}
+.zis-inner{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;}
+.zis-num{font-family:var(--mono);font-size:24px;font-weight:700;line-height:1;}
+.zis-lbl{font-size:8.5px;letter-spacing:1.5px;color:var(--txt2);margin-top:2px;}
+.zis-tier{font-size:11px;font-weight:600;margin-bottom:6px;}
+.zis-expand-btn{background:none;border:1px solid var(--border);color:var(--txt2);font-size:10.5px;border-radius:20px;padding:4px 10px;cursor:pointer;transition:all .15s;width:100%;}
+.zis-expand-btn:hover{border-color:var(--acc);color:var(--txt);}
+.zis-breakdown{margin-top:10px;text-align:left;border-top:1px solid var(--border);padding-top:10px;}
+.zis-row{display:flex;justify-content:space-between;font-size:10.5px;color:var(--txt2);margin-bottom:2px;}
+.zis-bar{height:3px;background:rgba(28,48,90,0.8);border-radius:2px;margin-bottom:6px;overflow:hidden;}
+.zis-bar-fill{height:100%;border-radius:2px;transition:width .5s ease;}
+
+/* ISS BADGE */
+.iss-badge{position:absolute;right:14px;bottom:66px;background:var(--panel);border:1px solid rgba(56,189,248,0.3);border-radius:12px;padding:10px 14px;display:flex;align-items:center;gap:10px;z-index:20;backdrop-filter:blur(12px);min-width:150px;}
+.iss-triangle{font-size:16px;color:var(--iss);}
+.iss-name{font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--txt2);font-weight:600;}
+.iss-status{font-family:var(--mono);font-size:11.5px;color:var(--txt);}
+.iss-pulse{width:6px;height:6px;border-radius:50%;background:var(--iss);animation:pulse 1.8s ease-in-out infinite;}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1);}50%{opacity:.4;transform:scale(.6);}}
+
+/* HOVER TOOLTIP */
+.tooltip{position:fixed;background:rgba(7,12,26,0.95);border:1px solid var(--border-hi);border-radius:8px;padding:6px 10px;font-size:11.5px;pointer-events:none;z-index:999;transform:translate(12px,-50%);backdrop-filter:blur(8px);white-space:nowrap;color:var(--txt);}
+.tooltip-name{font-weight:600;}
+.tooltip-coords{font-family:var(--mono);font-size:10.5px;color:var(--txt2);margin-top:2px;}
+
+/* DETAIL CARD */
+.detail-card{position:absolute;right:14px;background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:16px;width:230px;z-index:30;backdrop-filter:blur(16px);animation:slideIn .2s ease;}
+@keyframes slideIn{from{opacity:0;transform:translateX(10px);}to{opacity:1;transform:translateX(0);}}
+.detail-card .close-btn{position:absolute;top:12px;right:12px;background:rgba(255,255,255,0.06);border:1px solid var(--border);color:var(--txt2);border-radius:6px;padding:3px 8px;font-size:11px;cursor:pointer;line-height:1.5;}
+.detail-card .close-btn:hover{color:var(--txt);}
+.detail-type{font-size:9.5px;letter-spacing:1.5px;text-transform:uppercase;color:var(--txt2);margin-bottom:4px;}
+.detail-name{font-size:17px;font-weight:600;margin-bottom:12px;padding-right:28px;}
+.detail-stat{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-top:1px solid rgba(28,48,90,0.5);}
+.detail-stat-key{font-size:11.5px;color:var(--txt2);}
+.detail-stat-val{font-family:var(--mono);font-size:12px;font-weight:600;}
+.detail-note{font-size:10.5px;color:var(--txt2);margin-top:10px;line-height:1.6;padding-top:8px;border-top:1px solid rgba(28,48,90,0.5);}
+.moon-phase-wrap{margin:10px auto 6px;width:50px;height:50px;}
+.moon-phase-wrap canvas{border-radius:50%;}
+.detail-planet-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle;}
+
+/* SUMMARY BAR */
+.summary-bar{position:absolute;bottom:66px;left:298px;right:176px;background:rgba(5,10,22,0.85);border:1px solid var(--border);border-radius:10px;padding:9px 14px;font-size:12px;color:var(--txt2);backdrop-filter:blur(12px);line-height:1.5;}
+.summary-bar strong{color:var(--txt);}
+
+/* CONSTELLATION LABEL */
+.const-lbl{fill:rgba(80,120,200,0.5);font-size:9px;}
+
+/* CONSOLE */
+.console-bar{display:flex;align-items:center;gap:12px;padding:8px 16px;border-top:1px solid var(--border);flex-shrink:0;background:rgba(4,8,18,0.8);backdrop-filter:blur(12px);flex-wrap:wrap;min-height:48px;}
+.chips{display:flex;gap:6px;flex-wrap:wrap;}
+.chip{background:rgba(255,255,255,0.03);border:1px solid var(--border);color:var(--txt2);font-size:11.5px;padding:5px 11px;border-radius:20px;cursor:pointer;transition:all .15s;font-family:var(--sans);}
+.chip.active{background:var(--acc2);border-color:rgba(56,189,248,0.5);color:var(--txt);}
+.chip:hover:not(.active){border-color:var(--border-hi);color:var(--txt);}
+.scrub{display:flex;align-items:center;gap:8px;flex:1;min-width:200px;}
+.scrub input[type=range]{flex:1;accent-color:var(--acc);}
+.time-lbl{font-family:var(--mono);font-size:11.5px;color:var(--txt2);width:50px;}
+.btn-sm{background:none;border:1px solid var(--border);color:var(--txt2);border-radius:20px;padding:5px 10px;font-size:11.5px;cursor:pointer;white-space:nowrap;transition:all .15s;}
+.btn-sm:hover{border-color:var(--acc);color:var(--txt);}
+.hidden{display:none!important;}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand"><span class="brand-dot">◉</span> PROJECT ZENITH</div>
+    <div class="loc-display" id="locDisplay">Select an observation point to begin</div>
+    <div class="clock" id="clock">--:--:-- UTC</div>
+  </header>
+  <div class="main">
+    <canvas id="sky"></canvas>
+
+    <!-- Location panel -->
+    <div class="loc-panel" id="locPanel">
+      <div class="panel-hdr">
+        <h3>Observation Point</h3>
+        <button class="icon-btn" id="locToggle" title="Collapse panel">‹</button>
+      </div>
+      <div class="panel-body">
+        <div id="miniMap"></div>
+      </div>
+      <div class="panel-controls">
+        <div class="map-hint">Click map to drop a pin</div>
+        <div class="lbl">Quick select</div>
+        <div class="city-grid" id="cityGrid"></div>
+        <div class="divider"></div>
+        <div class="lbl">Coordinates</div>
+        <div class="coord-row">
+          <input id="latIn" type="number" step="0.01" placeholder="Lat">
+          <input id="lonIn" type="number" step="0.01" placeholder="Lon">
+        </div>
+        <div class="btn-row">
+          <button class="btn-primary" id="setBtn">Set</button>
+          <button class="btn-ghost" id="gpsBtn">My location</button>
+        </div>
+        <div class="loc-readout" id="locReadout"></div>
+      </div>
+    </div>
+    <button class="loc-expand-btn" id="locExpand" style="display:none">◉ Location</button>
+
+    <!-- ZIS -->
+    <div class="zis-card hidden" id="zisCard">
+      <div class="zis-ring-wrap">
+        <svg class="zis-svg" viewBox="0 0 88 88">
+          <circle cx="44" cy="44" r="36" class="zis-bg-ring"/>
+          <circle cx="44" cy="44" r="36" class="zis-fg-ring" id="zisRingEl"/>
+        </svg>
+        <div class="zis-inner">
+          <div class="zis-num" id="zisNum">--</div>
+          <div class="zis-lbl">ZIS</div>
+        </div>
+      </div>
+      <div class="zis-tier" id="zisTier"></div>
+      <button class="zis-expand-btn" id="zisExpandBtn">Why this score ▾</button>
+      <div class="hidden" id="zisBreak"></div>
+    </div>
+
+    <!-- ISS badge -->
+    <div class="iss-badge hidden" id="issBadge">
+      <span class="iss-pulse"></span>
+      <div>
+        <div class="iss-name">ISS Live</div>
+        <div class="iss-status" id="issStatus">Calculating...</div>
+      </div>
+    </div>
+
+    <!-- Hover tooltip -->
+    <div class="tooltip hidden" id="tooltip">
+      <div class="tooltip-name" id="ttName"></div>
+      <div class="tooltip-coords" id="ttCoords"></div>
+    </div>
+
+    <!-- Detail card -->
+    <div class="detail-card hidden" id="detailCard">
+      <button class="close-btn" id="detailClose">✕</button>
+      <div id="detailContent"></div>
+    </div>
+
+    <!-- Summary bar -->
+    <div class="summary-bar hidden" id="summaryBar"></div>
+  </div>
+
+  <div class="console-bar hidden" id="consoleBar">
+    <div class="chips">
+      <button class="chip active" data-cat="stars">★ Stars</button>
+      <button class="chip active" data-cat="planets">● Planets</button>
+      <button class="chip active" data-cat="sunmoon">☼ Sun & Moon</button>
+      <button class="chip active" data-cat="iss">▲ ISS</button>
+      <button class="chip" data-cat="constellations" id="constChip">⊹ Constellations</button>
+    </div>
+    <div class="scrub">
+      <button class="btn-sm" id="nowBtn">Now</button>
+      <input type="range" id="timeSlider" min="-360" max="360" value="0" step="5">
+      <span class="time-lbl" id="timeLbl">+0:00</span>
+    </div>
+    <button class="btn-sm" id="shareBtn">Share view</button>
+  </div>
+</div>
+
+<script>
+const DEG=Math.PI/180;
+const J2K=Date.UTC(2000,0,1,12,0,0);
+const C2P=2*Math.PI/226.19; // circumference to percentage calc
+
+/* ─── DATA ─── */
+const CITIES=[
+  {n:'Mohali',lat:30.71,lon:76.69},{n:'New Delhi',lat:28.61,lon:77.21},
+  {n:'Mumbai',lat:19.08,lon:72.88},{n:'Chennai',lat:13.08,lon:80.27},
+  {n:'Kolkata',lat:22.57,lon:88.36},{n:'Bengaluru',lat:12.97,lon:77.59},
+  {n:'Leh',lat:34.15,lon:77.58},{n:'Jaipur',lat:26.91,lon:75.79},
+  {n:'Hyderabad',lat:17.38,lon:78.49},{n:'Pune',lat:18.52,lon:73.86},
+];
+
+const RAW_STARS=[
+  ['Sirius',6.752,-16.716,-1.46,'#c8e0ff'],['Canopus',6.399,-52.696,-0.74,'#f0f8ff'],
+  ['Arcturus',14.261,19.182,-0.05,'#ffb060'],['Rigil Kentaurus',14.660,-60.834,-0.27,'#fff0d0'],
+  ['Vega',18.615,38.784,0.03,'#d0e8ff'],['Capella',5.278,45.998,0.08,'#ffe060'],
+  ['Rigel',5.242,-8.202,0.13,'#b0d4ff'],['Procyon',7.655,5.225,0.34,'#fff8e8'],
+  ['Achernar',1.629,-57.237,0.46,'#b0ccff'],['Betelgeuse',5.919,7.407,0.50,'#ff9040'],
+  ['Hadar',14.064,-60.373,0.61,'#b8d0ff'],['Altair',19.846,8.868,0.76,'#f0f4ff'],
+  ['Acrux',12.443,-63.099,0.77,'#c0d8ff'],['Aldebaran',4.599,16.509,0.85,'#ff8020'],
+  ['Antares',16.490,-26.432,0.96,'#ff5020'],['Spica',13.420,-11.161,0.97,'#a8c8ff'],
+  ['Pollux',7.755,28.026,1.14,'#ffc840'],['Fomalhaut',22.961,-29.622,1.16,'#f0f0ff'],
+  ['Deneb',20.690,45.280,1.25,'#e0ecff'],['Mimosa',12.795,-59.689,1.25,'#b0d0ff'],
+  ['Regulus',10.139,11.967,1.36,'#c8dcff'],['Adhara',6.977,-28.972,1.50,'#b8d0ff'],
+  ['Castor',7.577,31.889,1.58,'#e8eeff'],['Gacrux',12.519,-57.113,1.59,'#ff8888'],
+  ['Shaula',17.560,-37.104,1.62,'#d8e8ff'],['Bellatrix',5.418,6.350,1.64,'#b0d0ff'],
+  ['Elnath',5.438,28.608,1.65,'#e8f0ff'],['Alnilam',5.604,-1.202,1.69,'#c0d8ff'],
+  ['Dubhe',11.062,61.751,1.81,'#ffd060'],['Wezen',7.140,-26.393,1.84,'#fff0d0'],
+  ['Alkaid',13.792,49.313,1.86,'#d0e0ff'],['Sargas',17.622,-42.998,1.87,'#fff0d0'],
+  ['Menkalinan',5.992,44.947,1.90,'#f8f0d0'],['Atria',16.811,-69.028,1.91,'#ffa040'],
+  ['Polaris',2.530,89.264,1.98,'#e8f0ff'],['Hamal',2.119,23.462,2.01,'#ffa820'],
+  ['Diphda',0.726,-17.987,2.04,'#ffc050'],['Alnitak',5.679,-1.943,1.79,'#b8d4ff'],
+  ['Mintaka',5.534,-0.299,2.23,'#c8d8ff'],['Saiph',5.796,-9.669,2.07,'#b0ccff'],
+];
+const STARS=RAW_STARS.map(d=>({n:d[0],ra:d[1],dec:d[2],mag:d[3],col:d[4],phase:Math.random()*Math.PI*2,freq:0.25+Math.random()*0.6}));
+
+const PLANET_EL={
+  mercury:{a:0.38709893,e:0.20563069,i:7.00487, Om:48.33167, peri:77.45645, L0:252.25084,n:4.092317,col:'#a0b4c8',r:4},
+  venus:{a:0.72333199,e:0.00677323,i:3.39471, Om:76.68069, peri:131.53298,L0:181.97973,n:1.602136,col:'#f0d090',r:5},
+  earth:{a:1.00000011,e:0.01671022,i:0.00005, Om:-11.26064,peri:102.94719,L0:100.46435,n:0.985608,col:'#4090c0',r:0},
+  mars:{a:1.52366231,e:0.09341233,i:1.85061, Om:49.57854, peri:336.04084,L0:355.45332,n:0.524039,col:'#e06030',r:5},
+  jupiter:{a:5.20336301,e:0.04839266,i:1.30530,Om:100.55615,peri:14.75385, L0:34.40438, n:0.083091,col:'#e0c890',r:7},
+  saturn:{a:9.53707032,e:0.05415060,i:2.48446, Om:113.71504,peri:92.43194, L0:49.94432, n:0.033459,col:'#e8d8a0',r:6},
+};
+
+// Constellation line segments: each array = connected path of [raH, decD]
+const CONSTELLATIONS=[
+  {n:'Orion',paths:[
+    [[5.919,7.407],[5.418,6.350]],
+    [[5.919,7.407],[5.679,-1.943],[5.604,-1.202],[5.534,-0.299]],
+    [[5.418,6.350],[5.534,-0.299]],
+    [[5.679,-1.943],[5.796,-9.669]],
+    [[5.534,-0.299],[5.242,-8.202]],
+    [[5.919,7.407],[5.590,9.934],[5.418,6.350]],
+  ]},
+  {n:'Ursa Major',paths:[
+    [[11.062,61.751],[11.030,56.383],[11.897,53.695],[12.257,57.033],[11.062,61.751]],
+    [[12.257,57.033],[12.900,55.960],[13.400,54.930],[13.792,49.313]],
+  ]},
+  {n:'Cassiopeia',paths:[
+    [[0.153,59.150],[0.675,56.537],[0.945,60.717],[1.430,60.235],[1.906,63.670]],
+  ]},
+  {n:'Scorpius',paths:[
+    [[16.090,-19.805],[16.000,-22.622],[16.352,-25.593],[16.490,-26.432],[16.590,-28.216],[17.560,-37.104]],
+  ]},
+  {n:'Leo',paths:[
+    [[10.139,11.967],[10.332,19.841],[11.235,20.524],[11.817,14.572],[11.235,15.430],[10.139,11.967]],
+  ]},
+  {n:'Southern Cross',paths:[
+    [[12.443,-63.099],[12.795,-59.689]],
+    [[12.265,-59.689],[12.519,-57.113]],
+  ]},
+];
+
+/* ─── STATE ─── */
+const S={lat:null,lon:null,tOff:0,filters:{stars:true,planets:true,sunmoon:true,iss:true,constellations:false},hovered:null,selected:null,zisTarget:0,zisDisplay:0,rafId:null};
+let hitTargets=[];
+let issLive=null;
+
+/* ─── MATH ─── */
+function djk(d){return(d.getTime()-J2K)/86400000;}
+function gmst(D){return((280.46061837+360.98564736629*D)%360+360)%360;}
+function lmst(D,lon){return(gmst(D)+lon+360)%360;}
+
+function eq2hz(raH,decD,lat,lon,D){
+  const LST=lmst(D,lon);
+  const H=((LST-raH*15)+360)%360;
+  const h=H*DEG,d=decD*DEG,l=lat*DEG;
+  const sa=Math.sin(d)*Math.sin(l)+Math.cos(d)*Math.cos(l)*Math.cos(h);
+  const alt=Math.asin(Math.max(-1,Math.min(1,sa)));
+  const ca=(Math.sin(d)-Math.sin(alt)*Math.sin(l))/(Math.cos(alt)*Math.cos(l)+1e-10);
+  let az=Math.acos(Math.max(-1,Math.min(1,ca)))/DEG;
+  if(Math.sin(h)>0)az=360-az;
+  return{alt:alt/DEG,az};
+}
+
+function sunEq(D){
+  const g=(357.529+0.98560028*D)*DEG;
+  const q=280.459+0.98564736*D;
+  const L=(q+1.915*Math.sin(g)+0.020*Math.sin(2*g));
+  const e=(23.439-3.6e-7*D)*DEG;
+  const Lr=L*DEG;
+  const ra=Math.atan2(Math.cos(e)*Math.sin(Lr),Math.cos(Lr));
+  const dec=Math.asin(Math.sin(e)*Math.sin(Lr));
+  return{raH:((ra/DEG/15)%24+24)%24,decD:dec/DEG,ecl:((L%360)+360)%360};
+}
+
+function moonEq(D){
+  const L=218.316+13.176396*D,M=134.963+13.064993*D,F=93.272+13.229350*D;
+  const lon=L+6.289*Math.sin(M*DEG);
+  const lat=5.128*Math.sin(F*DEG);
+  const e=23.439*DEG,lr=lon*DEG,br=lat*DEG;
+  const ra=Math.atan2(Math.sin(lr)*Math.cos(e)-Math.tan(br)*Math.sin(e),Math.cos(lr));
+  const dec=Math.asin(Math.sin(br)*Math.cos(e)+Math.cos(br)*Math.sin(e)*Math.sin(lr));
+  return{raH:((ra/DEG/15)%24+24)%24,decD:dec/DEG,ecl:((lon%360)+360)%360};
+}
+
+function kepE(M,e){let E=M;for(let k=0;k<10;k++)E-=(E-e*Math.sin(E)-M)/(1-e*Math.cos(E));return E;}
+
+function planetEq(key,D){
+  const el=PLANET_EL[key];
+  const M=(((el.L0+el.n*D-el.peri)%360+360)%360)*DEG;
+  const E=kepE(M,el.e);
+  const nu=2*Math.atan2(Math.sqrt(1+el.e)*Math.sin(E/2),Math.sqrt(1-el.e)*Math.cos(E/2));
+  const r=el.a*(1-el.e*Math.cos(E));
+  const xo=r*Math.cos(nu),yo=r*Math.sin(nu);
+  const w=(el.peri-el.Om)*DEG,Om=el.Om*DEG,inc=el.i*DEG;
+  const [cw,sw,cO,sO,ci,si]=[Math.cos(w),Math.sin(w),Math.cos(Om),Math.sin(Om),Math.cos(inc),Math.sin(inc)];
+  const x=(cw*cO-sw*sO*ci)*xo+(-sw*cO-cw*sO*ci)*yo;
+  const y=(cw*sO+sw*cO*ci)*xo+(-sw*sO+cw*cO*ci)*yo;
+  const z=sw*si*xo+cw*si*yo;
+  const eo=planetPos('earth',D);
+  const gx=x-eo.x,gy=y-eo.y,gz=z-eo.z;
+  const dist=Math.sqrt(gx*gx+gy*gy+gz*gz);
+  const lon2=Math.atan2(gy,gx),lat2=Math.atan2(gz,Math.sqrt(gx*gx+gy*gy));
+  const e=23.4393*DEG;
+  const ra2=Math.atan2(Math.sin(lon2)*Math.cos(e)-Math.tan(lat2)*Math.sin(e),Math.cos(lon2));
+  const dec2=Math.asin(Math.sin(lat2)*Math.cos(e)+Math.cos(lat2)*Math.sin(e)*Math.sin(lon2));
+  return{raH:((ra2/DEG/15)%24+24)%24,decD:dec2/DEG,dist};
+}
+
+function planetPos(key,D){
+  const el=PLANET_EL[key];
+  const M=(((el.L0+el.n*D-el.peri)%360+360)%360)*DEG;
+  const E=kepE(M,el.e);
+  const nu=2*Math.atan2(Math.sqrt(1+el.e)*Math.sin(E/2),Math.sqrt(1-el.e)*Math.cos(E/2));
+  const r=el.a*(1-el.e*Math.cos(E));
+  const xo=r*Math.cos(nu),yo=r*Math.sin(nu);
+  const w=(el.peri-el.Om)*DEG,Om=el.Om*DEG,inc=el.i*DEG;
+  const [cw,sw,cO,sO,ci]=[Math.cos(w),Math.sin(w),Math.cos(Om),Math.sin(Om),Math.cos(inc)];
+  return{x:(cw*cO-sw*sO*ci)*xo+(-sw*cO-cw*sO*ci)*yo,y:(cw*sO+sw*cO*ci)*xo+(-sw*sO+cw*cO*ci)*yo,z:sw*Math.sin(inc)*xo+cw*Math.sin(inc)*yo};
+}
+
+function issSub(date){
+  const epoch=Date.UTC(2026,5,20,12,0,0);
+  const min=(date.getTime()-epoch)/60000;
+  const period=92.68,inc=51.64*DEG;
+  const Om=(110-5*(min/1440))*DEG;
+  const u=(15+(2*Math.PI/period)*min);
+  const xo=Math.cos(u),yo=Math.sin(u)*Math.cos(inc),zo=Math.sin(u)*Math.sin(inc);
+  const x=xo*Math.cos(Om)-yo*Math.sin(Om);
+  const y=xo*Math.sin(Om)+yo*Math.cos(Om);
+  const lat=Math.asin(Math.max(-1,Math.min(1,zo)))/DEG;
+  const D=djk(date);
+  const lon2=(((Math.atan2(y,x)/DEG-gmst(D))%360)+540)%360-180;
+  return{lat,lon:lon2,alt:408};
+}
+
+function lookAngle(lat,lon,sLat,sLon,sAlt){
+  const Re=6371,Rs=Re+sAlt;
+  const l1=lat*DEG,o1=lon*DEG,l2=sLat*DEG,o2=sLon*DEG;
+  const cg=Math.sin(l1)*Math.sin(l2)+Math.cos(l1)*Math.cos(l2)*Math.cos(o2-o1);
+  const g=Math.acos(Math.max(-1,Math.min(1,cg)));
+  const sg=Math.sin(g);
+  let elev=sg<1e-6?(cg>0?90:-90):Math.atan2(cg-Re/Rs,sg)/DEG;
+  let az=Math.atan2(Math.sin(o2-o1)*Math.cos(l2),Math.cos(l1)*Math.sin(l2)-Math.sin(l1)*Math.cos(l2)*Math.cos(o2-o1));
+  az=((az/DEG)+360)%360;
+  return{alt:elev,az};
+}
+
+function getDate(){return new Date(Date.now()+S.tOff*60000);}
+
+/* ─── COMPUTE SKY ─── */
+function computeSky(){
+  const date=getDate(),D=djk(date),lat=S.lat,lon=S.lon;
+  const sun=sunEq(D),sunAA=eq2hz(sun.raH,sun.decD,lat,lon,D);
+  const moon=moonEq(D),moonAA=eq2hz(moon.raH,moon.decD,lat,lon,D);
+  const phase=((moon.ecl-sun.ecl)%360+360)%360;
+  const illum=(1-Math.cos(phase*DEG))/2;
+  const stars=STARS.map(s=>{const a=eq2hz(s.ra,s.dec,lat,lon,D);return{...s,alt:a.alt,az:a.az};}).filter(s=>s.alt>0);
+  const planets=Object.keys(PLANET_EL).filter(k=>k!=='earth').map(k=>{
+    const p=planetEq(k,D),a=eq2hz(p.raH,p.decD,lat,lon,D);
+    const el=PLANET_EL[k];
+    return{id:k,n:k[0].toUpperCase()+k.slice(1),type:'planet',alt:a.alt,az:a.az,dist:p.dist,col:el.col,r:el.r};
+  });
+  const sub=issLive||issSub(date);
+  const issAA=lookAngle(lat,lon,sub.lat,sub.lon,sub.alt);
+  const iss={type:'satellite',n:'ISS',alt:issAA.alt,az:issAA.az,isLive:!!issLive};
+  // ISS trail: next 40 minutes
+  const issTrail=[];
+  for(let m=-10;m<=40;m+=2){
+    const td=new Date(date.getTime()+m*60000);
+    const ts=issLive||issSub(td);
+    const ta=lookAngle(lat,lon,ts.lat,ts.lon,ts.alt);
+    if(ta.alt>-3)issTrail.push({...ta,t:m});
+  }
+  return{date,D,sunAA,sun,moonAA,moon,illum,phase,stars,planets,iss,issTrail};
+}
+
+function computeZIS(sky){
+  const bright=sky.stars.filter(s=>s.mag<3&&s.alt>10).length;
+  const starScore=Math.min(30,bright*4);
+  const upP=sky.planets.filter(p=>p.alt>15);
+  let plScore=Math.min(20,upP.length*5);
+  // conjunction bonus
+  for(let i=0;i<upP.length;i++){for(let j=i+1;j<upP.length;j++){
+    const d=angSep(upP[i].az,upP[i].alt,upP[j].az,upP[j].alt);
+    if(d<5)plScore=Math.min(25,plScore+5);
+  }}
+  let issScore=0,maxE=sky.iss.alt;
+  for(let m=2;m<=30;m+=2){
+    const td=new Date(sky.date.getTime()+m*60000);
+    const ts=issLive||issSub(td);
+    const ta=lookAngle(S.lat,S.lon,ts.lat,ts.lon,ts.alt);
+    if(ta.alt>maxE)maxE=ta.alt;
+  }
+  if(maxE>0)issScore=Math.round(25*Math.min(1,maxE/90));
+  const moonPen=sky.illum>0.9?-Math.round(10*(sky.illum-0.9)/0.1):0;
+  const total=Math.max(0,Math.min(100,starScore+plScore+issScore+moonPen));
+  return{total,starScore,plScore,issScore,moonPen,bright,upP:upP.length};
+}
+
+function angSep(az1,al1,az2,al2){
+  const c=Math.sin(al1*DEG)*Math.sin(al2*DEG)+Math.cos(al1*DEG)*Math.cos(al2*DEG)*Math.cos((az1-az2)*DEG);
+  return Math.acos(Math.max(-1,Math.min(1,c)))/DEG;
+}
+
+/* ─── SKY GRADIENT ─── */
+function skyBg(ctx,w,h,sunAlt){
+  ctx.clearRect(0,0,w,h);
+  let top,mid,bot;
+  if(sunAlt>18){top='#060d1e';mid='#0d2660';bot='#2060a0';}
+  else if(sunAlt>0){top='#040810';mid='#160418';bot='#8c3010';}
+  else if(sunAlt>-6){top='#030508';mid='#07040c';bot='#1a0700';}
+  else if(sunAlt>-12){top='#030508';mid='#05060e';bot='#08080e';}
+  else{top='#020305';mid='#03040c';bot='#03050c';}
+  const g=ctx.createRadialGradient(w/2,h/2,0,w/2,h/2,Math.max(w,h)*0.7);
+  g.addColorStop(0,mid);g.addColorStop(0.6,top);g.addColorStop(1,bot);
+  ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+  // Horizon glow at bottom
+  if(sunAlt>-18){
+    const hg=ctx.createLinearGradient(0,h*0.7,0,h);
+    const alpha=Math.max(0,Math.min(0.4,(sunAlt+18)/36));
+    hg.addColorStop(0,'transparent');
+    hg.addColorStop(1,sunAlt>0?`rgba(200,80,20,${alpha})`:`rgba(40,20,60,${alpha})`);
+    ctx.fillStyle=hg;ctx.fillRect(0,h*0.7,w,h*0.3);
+  }
+}
+
+/* ─── DRAW SKY ─── */
+function drawSky(sky,t){
+  const canvas=document.getElementById('sky');
+  const dpr=window.devicePixelRatio||1;
+  const w=canvas.offsetWidth,h=canvas.offsetHeight;
+  if(canvas.width!==w*dpr||canvas.height!==h*dpr){canvas.width=w*dpr;canvas.height=h*dpr;}
+  const ctx=canvas.getContext('2d');
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+
+  skyBg(ctx,w,h,sky.sunAA.alt);
+
+  const cx=w/2,cy=h/2,R=Math.min(w,h)/2-36;
+
+  // Altitude rings
+  ctx.save();
+  ctx.strokeStyle='rgba(100,130,180,0.4)';ctx.lineWidth=1;
+  [0,30,60].forEach(a=>{const r=R*(90-a)/90;ctx.beginPath();ctx.arc(cx,cy,r,0,2*Math.PI);ctx.stroke();});
+  // Altitude labels
+  ctx.fillStyle='rgba(120,150,200,0.6)';ctx.font='10px var(--mono)';ctx.textAlign='left';ctx.textBaseline='middle';
+  [30,60].forEach(a=>{const r=R*(90-a)/90;ctx.fillText(a+'°',cx+4,cy-r);});
+  // Cardinal labels
+  ctx.fillStyle='rgba(160,180,220,0.9)';ctx.font='13px var(--mono)';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillText('N',cx,cy-R-16);ctx.fillText('S',cx,cy+R+16);
+  ctx.fillText('E',cx+R+16,cy);ctx.fillText('W',cx-R-16,cy);
+  // Azimuth tick lines (every 45°)
+  ctx.strokeStyle='rgba(100,130,180,0.25)';ctx.lineWidth=0.8;ctx.setLineDash([4,8]);
+  [45,135,225,315].forEach(deg=>{
+    const rr=deg*DEG;
+    ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+Math.sin(rr)*R,cy-Math.cos(rr)*R);ctx.stroke();
+  });
+  ctx.setLineDash([]);
+  // Zenith mark
+  ctx.fillStyle='rgba(126,184,212,0.4)';ctx.beginPath();ctx.arc(cx,cy,3,0,2*Math.PI);ctx.fill();
+  ctx.restore();
+
+  function project(az,alt){
+    const r=R*(90-Math.max(0,alt))/90;
+    const theta=az*DEG;
+    return{x:cx+r*Math.sin(theta),y:cy-r*Math.cos(theta)};
+  }
+
+  hitTargets=[];
+
+  // Constellation lines
+  if(S.filters.constellations){
+    ctx.save();
+    ctx.strokeStyle='rgba(60,80,130,0.3)';ctx.lineWidth=0.8;
+    ctx.setLineDash([4,9]);
+    CONSTELLATIONS.forEach(con=>{
+      con.paths.forEach(path=>{
+        let first=true;
+        ctx.beginPath();
+        path.forEach(([raH,decD])=>{
+          const aa=eq2hz(raH,decD,S.lat,S.lon,sky.D);
+          if(aa.alt<-5){first=true;return;}
+          const p=project(aa.az,aa.alt);
+          first?(ctx.moveTo(p.x,p.y),first=false):ctx.lineTo(p.x,p.y);
+        });
+        ctx.stroke();
+      });
+      // Label
+      const first=con.paths[0][0];
+      const aa=eq2hz(first[0],first[1],S.lat,S.lon,sky.D);
+      if(aa.alt>8){
+        const p=project(aa.az,aa.alt);
+        ctx.fillStyle='rgba(80,130,220,0.5)';ctx.font='9px var(--mono)';ctx.textAlign='left';ctx.textBaseline='bottom';
+        ctx.fillText(con.n,p.x+3,p.y-3);
+      }
+    });
+    ctx.setLineDash([]);ctx.restore();
+  }
+
+  // ISS trail
+  if(S.filters.iss&&sky.issTrail.length>1){
+    ctx.save();ctx.setLineDash([3,6]);
+    sky.issTrail.forEach((pt,i,arr)=>{
+      if(i===0)return;
+      const p1=project(arr[i-1].az,arr[i-1].alt),p2=project(pt.az,pt.alt);
+      const frac=(pt.t+10)/50;
+      const alpha=pt.t<0?0.3:0.15+frac*0.4;
+      const col=pt.t<0?`rgba(80,120,170,${alpha})`:`rgba(126,184,212,${alpha})`;
+      ctx.strokeStyle=col;ctx.lineWidth=1.2;
+      ctx.beginPath();ctx.moveTo(p1.x,p1.y);ctx.lineTo(p2.x,p2.y);ctx.stroke();
+    });
+    ctx.setLineDash([]);ctx.restore();
+  }
+
+  // Stars
+  if(S.filters.stars){
+    sky.stars.forEach(s=>{
+      const tw=1+0.12*Math.sin(t*s.freq+s.phase);
+      const rad=Math.max(1.0,(4.2-s.mag*0.75))*tw;
+      const p=project(s.az,s.alt);
+      const isSel=S.selected&&S.selected.n===s.n;
+      const isHov=S.hovered&&S.hovered.n===s.n;
+      if(isSel||isHov){
+        ctx.save();
+        ctx.beginPath();ctx.arc(p.x,p.y,rad+5,0,2*Math.PI);
+        ctx.fillStyle=`rgba(245,216,112,0.15)`;ctx.fill();
+        ctx.beginPath();ctx.arc(p.x,p.y,rad+2,0,2*Math.PI);
+        ctx.fillStyle=`rgba(245,216,112,0.25)`;ctx.fill();
+        ctx.restore();
+      }
+      ctx.beginPath();ctx.arc(p.x,p.y,rad,0,2*Math.PI);
+      ctx.fillStyle=s.col||'#f5d870';ctx.fill();
+      if(s.mag<1.5){
+        ctx.fillStyle='rgba(200,210,230,0.8)';ctx.font='10px var(--sans)';
+        ctx.textAlign='left';ctx.textBaseline='middle';
+        ctx.fillText(s.n,p.x+rad+3,p.y+1);
+      }
+      hitTargets.push({x:p.x,y:p.y,obj:{...s,type:'star'},r:Math.max(8,rad+3)});
+    });
+  }
+
+  // Sun
+  if(S.filters.sunmoon&&sky.sunAA.alt>0){
+    const p=project(sky.sunAA.az,sky.sunAA.alt);
+    const isSel=S.selected&&S.selected.n==='Sun';
+    ctx.save();
+    if(isSel){ctx.beginPath();ctx.arc(p.x,p.y,18,0,2*Math.PI);ctx.fillStyle='rgba(251,191,36,0.15)';ctx.fill();}
+    // Corona
+    ctx.beginPath();ctx.arc(p.x,p.y,13,0,2*Math.PI);ctx.fillStyle='rgba(251,191,36,0.25)';ctx.fill();
+    ctx.beginPath();ctx.arc(p.x,p.y,8,0,2*Math.PI);ctx.fillStyle='#fbbf24';ctx.fill();
+    ctx.restore();
+    hitTargets.push({x:p.x,y:p.y,obj:{type:'sun',n:'Sun',alt:sky.sunAA.alt,az:sky.sunAA.az},r:14});
+  }
+
+  // Moon
+  if(S.filters.sunmoon&&sky.moonAA.alt>0){
+    const p=project(sky.moonAA.az,sky.moonAA.alt);
+    const isSel=S.selected&&S.selected.n==='Moon';
+    ctx.save();
+    if(isSel){ctx.beginPath();ctx.arc(p.x,p.y,14,0,2*Math.PI);ctx.fillStyle='rgba(200,218,240,0.15)';ctx.fill();}
+    ctx.beginPath();ctx.arc(p.x,p.y,7,0,2*Math.PI);ctx.fillStyle='#c8d8f0';ctx.fill();
+    ctx.restore();
+    hitTargets.push({x:p.x,y:p.y,obj:{type:'moon',n:'Moon',alt:sky.moonAA.alt,az:sky.moonAA.az,illum:sky.illum,phase:sky.phase},r:12});
+  }
+
+  // Planets
+  if(S.filters.planets){
+    sky.planets.filter(p=>p.alt>0).forEach(pl=>{
+      const pos=project(pl.az,pl.alt);
+      const isSel=S.selected&&S.selected.n===pl.n;
+      const isHov=S.hovered&&S.hovered.n===pl.n;
+      ctx.save();
+      if(isSel||isHov){
+        ctx.beginPath();ctx.arc(pos.x,pos.y,pl.r+6,0,2*Math.PI);
+        ctx.fillStyle=`rgba(251,146,60,0.15)`;ctx.fill();
+      }
+      ctx.beginPath();ctx.arc(pos.x,pos.y,pl.r,0,2*Math.PI);ctx.fillStyle=pl.col;ctx.fill();
+      ctx.fillStyle='rgba(220,200,160,0.85)';ctx.font='10.5px var(--sans)';ctx.textAlign='left';ctx.textBaseline='middle';
+      ctx.fillText(pl.n,pos.x+pl.r+3,pos.y+1);
+      ctx.restore();
+      hitTargets.push({x:pos.x,y:pos.y,obj:{...pl},r:pl.r+5});
+    });
+  }
+
+  // ISS
+  if(S.filters.iss&&sky.iss.alt>0){
+    const p=project(sky.iss.az,sky.iss.alt);
+    const isSel=S.selected&&S.selected.n==='ISS';
+    ctx.save();
+    if(isSel){ctx.beginPath();ctx.arc(p.x,p.y,14,0,2*Math.PI);ctx.fillStyle='rgba(56,189,248,0.12)';ctx.fill();}
+    // Pulsing ring
+    const pulse=0.5+0.5*Math.sin(t*2);
+    ctx.beginPath();ctx.arc(p.x,p.y,8+pulse*4,0,2*Math.PI);
+    ctx.strokeStyle=`rgba(126,184,212,${0.3-pulse*0.25})`;ctx.lineWidth=1;ctx.stroke();
+    // Triangle
+    ctx.save();ctx.translate(p.x,p.y);
+    ctx.fillStyle='#7eb8d4';
+    ctx.beginPath();ctx.moveTo(0,-7);ctx.lineTo(6,5);ctx.lineTo(-6,5);ctx.closePath();ctx.fill();
+    ctx.restore();
+    ctx.fillStyle='rgba(126,184,212,0.9)';ctx.font='10.5px var(--sans)';ctx.textAlign='left';ctx.textBaseline='middle';
+    ctx.fillText('ISS',p.x+9,p.y+1);
+    ctx.restore();
+    hitTargets.push({x:p.x,y:p.y,obj:{...sky.iss},r:14});
+  }
+}
+
+/* ─── UPDATE UI ─── */
+function updateZIS(zis,animate){
+  const card=document.getElementById('zisCard');
+  card.classList.remove('hidden');
+  // Animated counter
+  if(animate){
+    S.zisDisplay=0;
+    const target=zis.total;
+    const step=()=>{
+      S.zisDisplay=Math.min(target,S.zisDisplay+2);
+      document.getElementById('zisNum').textContent=S.zisDisplay;
+      setZisRing(S.zisDisplay);
+      if(S.zisDisplay<target)requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  } else {
+    document.getElementById('zisNum').textContent=zis.total;
+    setZisRing(zis.total);
+  }
+  let tier='Poor sky',col='var(--low)';
+  if(zis.total>=70){tier='Great night ✦';col='var(--good)';}
+  else if(zis.total>=50){tier='Good viewing';col='var(--good)';}
+  else if(zis.total>=30){tier='Fair sky';col='var(--mid)';}
+  const tierEl=document.getElementById('zisTier');
+  tierEl.textContent=tier;tierEl.style.color=col;
+
+  document.getElementById('zisBreak').innerHTML=
+    zRow('Bright stars ('+zis.bright+' visible)',zis.starScore,30,'#f5d870')+
+    zRow('Planets up ('+zis.upP+')',zis.plScore,25,'#fb923c')+
+    zRow('ISS pass quality',zis.issScore,25,'#38bdf8')+
+    zRow('Moon phase penalty',zis.moonPen,10,'#f87171',true);
+}
+
+function setZisRing(val){
+  const ring=document.getElementById('zisRingEl');
+  const c=2*Math.PI*36;
+  ring.style.strokeDasharray=c;
+  ring.style.strokeDashoffset=c*(1-val/100);
+  let col='#475569';
+  if(val>=70)col='#34d399';
+  else if(val>=40)col='#fbbf24';
+  ring.style.stroke=col;
+}
+
+function zRow(label,val,max,col,isPen){
+  const pct=Math.min(100,Math.abs(val)/max*100);
+  return`<div class="zis-row"><span>${label}</span><span>${val>0?'+':''}${val}</span></div><div class="zis-bar"><div class="zis-bar-fill" style="width:${pct}%;background:${col};"></div></div>`;
+}
+
+function issCountdown(sky){
+  // Find next pass moment
+  const date=sky.date;
+  let passMin=null,passAlt=0;
+  if(sky.iss.alt>3){
+    document.getElementById('issBadge').classList.remove('hidden');
+    document.getElementById('issStatus').textContent='Overhead now! '+sky.iss.alt.toFixed(0)+'° alt';
+    return;
+  }
+  for(let m=1;m<=95;m++){
+    const td=new Date(date.getTime()+m*60000);
+    const ts=issLive||issSub(td);
+    const ta=lookAngle(S.lat,S.lon,ts.lat,ts.lon,ts.alt);
+    if(ta.alt>3&&passMin===null){passMin=m;passAlt=ta.alt;}
+    if(ta.alt>passAlt)passAlt=ta.alt;
+  }
+  document.getElementById('issBadge').classList.remove('hidden');
+  if(passMin!==null){
+    const h=Math.floor(passMin/60),m=passMin%60;
+    document.getElementById('issStatus').textContent=`Pass in ${h>0?h+'h ':''} ${m>0?m+'m':'<1m'} · ${passAlt.toFixed(0)}° max`;
+  } else {
+    document.getElementById('issStatus').textContent='No pass in next 90 min';
+  }
+}
+
+function buildSummary(sky){
+  const bar=document.getElementById('summaryBar');
+  const parts=[];
+  const visP=sky.planets.filter(p=>p.alt>10).map(p=>p.n);
+  if(visP.length)parts.push(`<strong>${visP.join(', ')}</strong> visible tonight`);
+  const moonPct=Math.round(sky.illum*100);
+  parts.push(`Moon <strong>${moonPct}%</strong> illuminated`);
+  if(sky.iss.alt>3)parts.push(`<strong>ISS overhead now!</strong>`);
+  const bright=sky.stars.filter(s=>s.mag<1&&s.alt>20);
+  if(bright.length)parts.push(`<strong>${bright[0].n}</strong> blazing at mag ${bright[0].mag.toFixed(1)}`);
+  bar.innerHTML=parts.join('&ensp;·&ensp;');
+  bar.classList.remove('hidden');
+}
+
+function showDetail(obj){
+  const card=document.getElementById('detailCard');
+  S.selected=obj;
+  card.classList.remove('hidden');
+  card.style.top=(document.getElementById('zisCard').offsetHeight+28)+'px';
+  let html='';
+  const typeColors={star:'#f5d870',planet:'#fb923c',satellite:'#38bdf8',sun:'#fbbf24',moon:'#c8d8f0'};
+  const typeCol=typeColors[obj.type]||'#8899bb';
+
+  html+=`<div class="detail-type" style="color:${typeCol}">${obj.type}</div>`;
+  html+=`<div class="detail-name">${obj.n}</div>`;
+
+  if(obj.type==='moon'){
+    html+=drawMoonPhaseHTML(obj.illum,obj.phase);
+    html+=dStat('Illumination',(obj.illum*100).toFixed(0)+'%');
+    html+=dStat('Phase angle',obj.phase.toFixed(0)+'°');
+  }
+
+  html+=dStat('Altitude',obj.alt.toFixed(1)+'°');
+  html+=dStat('Azimuth',obj.az.toFixed(1)+'°');
+  if(obj.dist)html+=dStat('Distance',obj.dist.toFixed(2)+' AU');
+  if(obj.mag!==undefined)html+=dStat('Magnitude',obj.mag.toFixed(2));
+  if(obj.type==='satellite')html+=dStat('Orbital alt','~408 km');
+
+  // Note
+  const notes={
+    star:`Apparent position via Hipparcos catalogue RA/Dec and local sidereal time.`,
+    planet:`Keplerian ephemeris (demo precision). Production uses NASA JPL Horizons.`,
+    satellite:`Simulated SGP4 propagation. Live ISS telemetry polled every 5 s in production.`,
+    sun:`Sub-degree accuracy via low-precision solar algorithm (Meeus).`,
+    moon:`~1° accuracy. Production would use full ELP 2000 lunar theory.`,
+  };
+  if(notes[obj.type])html+=`<div class="detail-note">${notes[obj.type]}</div>`;
+
+  document.getElementById('detailContent').innerHTML=html;
+  document.getElementById('detailClose').onclick=()=>{card.classList.add('hidden');S.selected=null;};
+}
+
+function dStat(k,v){
+  return`<div class="detail-stat"><span class="detail-stat-key">${k}</span><span class="detail-stat-val">${v}</span></div>`;
+}
+
+function drawMoonPhaseHTML(illum,phase){
+  // Draw moon phase as SVG
+  const waning=phase>180;
+  const k=waning?1-illum:illum;
+  const side=waning?'right':'left';
+  // Approximate crescent shape using a circle and offset circle
+  const cx=25,r=20;
+  const shift=(1-2*k)*r;
+  return`<div class="moon-phase-wrap" title="Moon phase: ${(illum*100).toFixed(0)}% illuminated">
+    <svg width="50" height="50" viewBox="0 0 50 50">
+      <defs>
+        <clipPath id="moonClip">
+          <circle cx="${cx}" cy="25" r="${r}"/>
+        </clipPath>
+      </defs>
+      <circle cx="${cx}" cy="25" r="${r}" fill="#1a2440"/>
+      <circle cx="${cx+shift}" cy="25" r="${r}" fill="#c8d8f0" clip-path="url(#moonClip)"/>
+    </svg>
+  </div>`;
+}
+
+/* ─── MINI MAP (Leaflet) ─── */
+let leafletMap=null, leafletMarker=null, issLeafletMarker=null;
+
+function initLeafletMap(){
+  if(leafletMap)return;
+  leafletMap=L.map('miniMap',{zoomControl:true,attributionControl:false,dragging:true,scrollWheelZoom:true,doubleClickZoom:true}).setView([22,80],4);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:10}).addTo(leafletMap);
+
+  // City dots
+  CITIES.forEach(c=>{
+    L.circleMarker([c.lat,c.lon],{radius:3,color:'rgba(126,184,212,0.7)',fillColor:'rgba(126,184,212,0.5)',fillOpacity:1,weight:1})
+      .bindTooltip(c.n,{permanent:false,className:'leaflet-city-tip',direction:'top'})
+      .addTo(leafletMap)
+      .on('click',()=>setLoc(c.lat,c.lon));
+  });
+
+  leafletMap.on('click',e=>setLoc(e.latlng.lat,e.latlng.lng));
+  setTimeout(()=>leafletMap.invalidateSize(),100);
+}
+
+function drawMiniMap(){
+  if(!leafletMap){initLeafletMap();return;}
+  leafletMap.invalidateSize();
+
+  // Observer marker
+  if(S.lat!==null){
+    const latlng=[S.lat,S.lon];
+    if(!leafletMarker){
+      const crossIcon=L.divIcon({className:'',html:'<svg width="18" height="18" viewBox="0 0 18 18"><line x1="9" y1="0" x2="9" y2="18" stroke="#fbbf24" stroke-width="1.5"/><line x1="0" y1="9" x2="18" y2="9" stroke="#fbbf24" stroke-width="1.5"/><circle cx="9" cy="9" r="3.5" fill="none" stroke="#fbbf24" stroke-width="1.5"/></svg>',iconSize:[18,18],iconAnchor:[9,9]});
+      leafletMarker=L.marker(latlng,{icon:crossIcon,zIndexOffset:1000}).addTo(leafletMap);
+    } else {
+      leafletMarker.setLatLng(latlng);
+    }
+  }
+
+  // ISS marker
+  const sub=issLive||issSub(new Date());
+  if(sub){
+    const issIcon=L.divIcon({className:'',html:'<svg width="12" height="12" viewBox="0 0 12 12"><polygon points="6,0 12,12 0,12" fill="#7eb8d4"/></svg>',iconSize:[12,12],iconAnchor:[6,9]});
+    if(!issLeafletMarker){
+      issLeafletMarker=L.marker([sub.lat,sub.lon],{icon:issIcon}).addTo(leafletMap);
+    } else {
+      issLeafletMarker.setLatLng([sub.lat,sub.lon]);
+    }
+  }
+}
+
+/* ─── MAIN LOOP ─── */
+let lastSky=null,lastZis=null,lastT=0;
+function frame(t){
+  S.rafId=requestAnimationFrame(frame);
+  const tSec=t/1000;
+  if(S.lat===null){lastT=tSec;return;}
+  // Recompute every 5s or if time offset changed
+  const shouldRecompute=(tSec-lastT)>5||(lastSky===null);
+  if(shouldRecompute){
+    lastSky=computeSky();
+    lastZis=computeZIS(lastSky);
+    lastT=tSec;
+    updateZIS(lastZis,false);
+    issCountdown(lastSky);
+    buildSummary(lastSky);
+    drawMiniMap();
+  }
+  drawSky(lastSky,tSec);
+}
+
+function firstLoad(){
+  lastSky=computeSky();lastZis=computeZIS(lastSky);lastT=0;
+  updateZIS(lastZis,true);
+  issCountdown(lastSky);
+  buildSummary(lastSky);
+  drawMiniMap();
+}
+
+/* ─── LOCATION ─── */
+function setLoc(lat,lon){
+  S.lat=Math.max(-89.9,Math.min(89.9,lat));
+  S.lon=((lon+540)%360)-180;
+  document.getElementById('latIn').value=S.lat.toFixed(2);
+  document.getElementById('lonIn').value=S.lon.toFixed(2);
+  document.getElementById('locReadout').innerHTML=`${S.lat.toFixed(2)}°N, ${S.lon.toFixed(2)}°E`;
+  document.getElementById('locDisplay').textContent=`${S.lat.toFixed(2)}°N  ${S.lon.toFixed(2)}°E`;
+  document.getElementById('consoleBar').classList.remove('hidden');
+  document.getElementById('summaryBar').classList.remove('hidden');
+  document.getElementById('issBadge').classList.remove('hidden');
+  lastSky=null; // force recompute
+  firstLoad();
+}
+
+/* ─── HOVER ─── */
+document.getElementById('sky').addEventListener('mousemove',e=>{
+  const rect=e.target.getBoundingClientRect();
+  const mx=e.clientX-rect.left,my=e.clientY-rect.top;
+  let nearest=null,nd=22;
+  hitTargets.forEach(h=>{
+    const d=Math.hypot(h.x-mx,h.y-my);
+    if(d<nd&&d<h.r+8){nd=d;nearest=h;}
+  });
+  const tt=document.getElementById('tooltip');
+  if(nearest){
+    S.hovered=nearest.obj;
+    document.getElementById('ttName').textContent=nearest.obj.n;
+    const alt=nearest.obj.alt!==undefined?` · Alt ${nearest.obj.alt.toFixed(1)}°`:'';
+    const az=nearest.obj.az!==undefined?` Az ${nearest.obj.az.toFixed(1)}°`:'';
+    document.getElementById('ttCoords').textContent=alt+az;
+    tt.style.left=e.clientX+'px';
+    tt.style.top=e.clientY+'px';
+    tt.classList.remove('hidden');
+    document.getElementById('sky').style.cursor='pointer';
+  } else {
+    S.hovered=null;tt.classList.add('hidden');
+    document.getElementById('sky').style.cursor='crosshair';
+  }
+});
+
+document.getElementById('sky').addEventListener('mouseleave',()=>{
+  S.hovered=null;
+  document.getElementById('tooltip').classList.add('hidden');
+});
+
+document.getElementById('sky').addEventListener('click',e=>{
+  const rect=e.target.getBoundingClientRect();
+  const mx=e.clientX-rect.left,my=e.clientY-rect.top;
+  let nearest=null,nd=24;
+  hitTargets.forEach(h=>{
+    const d=Math.hypot(h.x-mx,h.y-my);
+    if(d<nd&&d<h.r+10){nd=d;nearest=h;}
+  });
+  if(nearest)showDetail(nearest.obj);
+});
+
+/* ─── CONTROLS ─── */
+document.getElementById('locToggle').onclick=()=>{
+  document.getElementById('locPanel').classList.add('collapsed');
+  document.getElementById('locExpand').style.display='block';
+};
+document.getElementById('locExpand').onclick=()=>{
+  document.getElementById('locPanel').classList.remove('collapsed');
+  document.getElementById('locExpand').style.display='none';
+};
+
+// Mini map click — handled by Leaflet now
+// Initialize Leaflet map on load
+initLeafletMap();
+
+// Cities
+const cg=document.getElementById('cityGrid');
+CITIES.forEach(c=>{
+  const b=document.createElement('button');b.className='city-btn';b.textContent=c.n;
+  b.onclick=()=>setLoc(c.lat,c.lon);cg.appendChild(b);
+});
+
+// Coord inputs
+document.getElementById('setBtn').onclick=()=>{
+  const la=parseFloat(document.getElementById('latIn').value);
+  const lo=parseFloat(document.getElementById('lonIn').value);
+  if(!isNaN(la)&&!isNaN(lo))setLoc(la,lo);
+};
+document.getElementById('gpsBtn').onclick=()=>{
+  if(navigator.geolocation)
+    navigator.geolocation.getCurrentPosition(p=>setLoc(p.coords.latitude,p.coords.longitude),
+    ()=>alert('GPS unavailable — pick a city above.'));
+  else alert('Geolocation not available in this browser.');
+};
+
+// Filters
+document.querySelectorAll('.chip').forEach(c=>{
+  c.onclick=()=>{
+    c.classList.toggle('active');
+    S.filters[c.dataset.cat]=c.classList.contains('active');
+  };
+});
+
+// Time scrubber
+document.getElementById('timeSlider').addEventListener('input',e=>{
+  S.tOff=parseInt(e.target.value,10);
+  const h=Math.floor(Math.abs(S.tOff)/60),m=Math.abs(S.tOff)%60;
+  document.getElementById('timeLbl').textContent=(S.tOff<0?'-':'+')+h+':'+String(m).padStart(2,'0');
+  lastSky=null;
+});
+document.getElementById('nowBtn').onclick=()=>{
+  S.tOff=0;document.getElementById('timeSlider').value=0;
+  document.getElementById('timeLbl').textContent='+0:00';lastSky=null;
+};
+
+// ZIS expand
+document.getElementById('zisExpandBtn').onclick=()=>{
+  const b=document.getElementById('zisBreak');
+  b.classList.toggle('hidden');
+  document.getElementById('zisExpandBtn').textContent=b.classList.contains('hidden')?'Why this score ▾':'Hide breakdown ▴';
+};
+
+// Share
+document.getElementById('shareBtn').onclick=()=>{
+  if(S.lat===null)return;
+  const txt=`Project Zenith | ${S.lat.toFixed(2)}°N ${S.lon.toFixed(2)}°E | ${getDate().toISOString()}`;
+  navigator.clipboard&&navigator.clipboard.writeText(txt).then(()=>{
+    const b=document.getElementById('shareBtn');b.textContent='Copied!';setTimeout(()=>b.textContent='Share view',1500);
+  }).catch(()=>alert(txt));
+};
+
+// Keyboard shortcuts
+window.addEventListener('keydown',e=>{
+  if(e.key==='ArrowLeft'){S.tOff-=30;document.getElementById('timeSlider').value=S.tOff;document.getElementById('timeLbl').textContent=(S.tOff<0?'-':'+')+Math.floor(Math.abs(S.tOff)/60)+':'+String(Math.abs(S.tOff)%60).padStart(2,'0');lastSky=null;}
+  if(e.key==='ArrowRight'){S.tOff+=30;document.getElementById('timeSlider').value=S.tOff;document.getElementById('timeLbl').textContent=(S.tOff<0?'-':'+')+Math.floor(Math.abs(S.tOff)/60)+':'+String(Math.abs(S.tOff)%60).padStart(2,'0');lastSky=null;}
+  if(e.key==='n'||e.key==='N'){S.tOff=0;document.getElementById('timeSlider').value=0;document.getElementById('timeLbl').textContent='+0:00';lastSky=null;}
+  if(e.key==='c'||e.key==='C'){const cc=document.getElementById('constChip');cc.click();}
+  if(e.key==='Escape'){document.getElementById('detailCard').classList.add('hidden');S.selected=null;}
+});
+
+// Clock
+setInterval(()=>{document.getElementById('clock').textContent=new Date().toUTCString().slice(17,25)+' UTC';},1000);
+document.getElementById('clock').textContent=new Date().toUTCString().slice(17,25)+' UTC';
+
+// Resize handler (sky only)
+window.addEventListener('resize',()=>{if(S.lat!==null)lastSky=null;if(leafletMap)leafletMap.invalidateSize();});
+
+// Live ISS
+fetch('https://api.open-notify.org/iss-now.json').then(r=>r.json()).then(d=>{
+  issLive={lat:parseFloat(d.iss_position.latitude),lon:parseFloat(d.iss_position.longitude),alt:408};
+}).catch(()=>{});
+
+// Start
+requestAnimationFrame(frame);
+// Auto-load Mohali as demo default
+setLoc(30.71,76.69);
+</script>
+</body>
+</html>
